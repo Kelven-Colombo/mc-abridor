@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Cores (trocar por tema) -->
+  <SolidColorBrush x:Key="Fundo" Color="#0A101D"/>
+  <SolidColorBrush x:Key="Cartao" Color="#1A2440"/>
+  <SolidColorBrush x:Key="CartaoInterno" Color="#273354"/>
+  <SolidColorBrush x:Key="Borda" Color="#3C4A73"/>
+  <SolidColorBrush x:Key="BordaCartao" Color="#1AFFFFFF"/>
+  <SolidColorBrush x:Key="Texto" Color="#E9EDF5"/>
+  <SolidColorBrush x:Key="Texto2" Color="#C2CAD9"/>
+  <SolidColorBrush x:Key="Texto3" Color="#A6B3CB"/>
+  <SolidColorBrush x:Key="SobMouse" Color="#1A3373"/>
+  <SolidColorBrush x:Key="Foco" Color="#4CC9F0"/>
+  <SolidColorBrush x:Key="LigadoFundo" Color="#10263F"/>
+  <SolidColorBrush x:Key="LigadoTexto" Color="#D9F4FD"/>
+  <SolidColorBrush x:Key="AvisoFundo" Color="#2EFFB900"/>
+  <SolidColorBrush x:Key="AvisoTexto" Color="#FEE685"/>
+  <SolidColorBrush x:Key="OkTexto" Color="#A4F4CF"/>
+  <SolidColorBrush x:Key="PerigoTexto" Color="#FFC9C9"/>
+  <SolidColorBrush x:Key="Erro" Color="#FB2C36"/>
+  <SolidColorBrush x:Key="Atencao" Color="#FFB900"/>
+  <SolidColorBrush x:Key="Ok" Color="#00BC7D"/>
+  <LinearGradientBrush x:Key="Principal" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#3668D6" Offset="0"/>
+    <GradientStop Color="#2753B8" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Lado" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#0D1526" Offset="0"/>
+    <GradientStop Color="#0A101E" Offset="1"/>
+  </LinearGradientBrush>
+
+</ResourceDictionary>

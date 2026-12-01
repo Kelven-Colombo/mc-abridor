@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace MCAbridor
+{
+    public class Pacote
+    {
+        public string Url, Sha256;
+        public long Tamanho;
+    }
+
+    /// <summary>Consulta e baixa as releases do GitHub.</summary>
+    public static class GitHub
+    {
+        static string site = "https://github.com", api = "https://api.github.com";
+        static readonly HttpClient semDesvio = Cliente(false), comDesvio = Cliente(true);
+
+        static GitHub()
+        {
+#if DEBUG
+            // Só para os testes com servidor falso; a versão publicada fala apenas com o GitHub
+            var falso = Environment.GetEnvironmentVariable("MCABRIDOR_SERVIDOR");
+            if (!string.IsNullOrEmpty(falso)) { site = falso; api = falso + "/api"; }
+#endif
+        }
+
+        static HttpClient Cliente(bool desvio)
+        {
+            var c = new HttpClient(new HttpClientHandler { AllowAutoRedirect = desvio }) { Timeout = Timeout.InfiniteTimeSpan };
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("MC-Abridor");
+            return c;
+        }
+
+        /// <summary>
+        /// Versão (tag) da última release; null se não há nenhuma. Usa o desvio da página em vez da API:
+        /// a API limita a 60 consultas por hora e a loja toda sai pela mesma internet.
+        /// </summary>
+        public static async Task<string> UltimaVersao(string repo, CancellationToken ct)
+        {
+            using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                prazo.CancelAfter(6000);
+                using (var r = await semDesvio.GetAsync(site + "/" + repo + "/releases/latest", HttpCompletionOption.ResponseHeadersRead, prazo.Token).ConfigureAwait(false))
+                {
+                    var destino = r.Headers.Location?.OriginalString ?? "";
+                    const string marca = "/releases/tag/";
+                    var i = destino.IndexOf(marca, StringComparison.Ordinal);
+                    if (i >= 0) return Uri.UnescapeDataString(destino.Substring(i + marca.Length));
+                    if ((int)r.StatusCode >= 400) throw new HttpRequestException("GitHub respondeu " + (int)r.StatusCode);
+                    return null;
+                }
+            }
+        }
+
+        /// <summary>Endereço, tamanho e SHA-256 do arquivo da release.</summary>
+        public static async Task<Pacote> Pacote(string repo, string versao, string arquivo, CancellationToken ct)
+        {
+            using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                prazo.CancelAfter(10000);
+                using (var r = await comDesvio.GetAsync(api + "/repos/" + repo + "/releases/tags/" + Uri.EscapeDataString(versao), prazo.Token).ConfigureAwait(false))
+                {
+                    r.EnsureSuccessStatusCode();
+                    var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    var raiz = (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(texto);
+                    foreach (var o in (object[])raiz["assets"])
+                    {
+                        var a = (Dictionary<string, object>)o;
+                        if ((string)a["name"] != arquivo) continue;
+                        var url = (string)a["browser_download_url"];
+                        var sha = a.TryGetValue("digest", out var d) ? d as string : null;
+                        if (!url.StartsWith(site + "/" + repo + "/releases/download/", StringComparison.Ordinal)) throw new InvalidDataException("Endereço inesperado.");
+                        if (sha == null || !sha.StartsWith("sha256:")) throw new InvalidDataException("A versão nova veio sem a conferência de segurança.");
+                        return new Pacote { Url = url, Sha256 = sha.Substring(7).ToLowerInvariant(), Tamanho = Convert.ToInt64(a["size"]) };
+                    }
+                    throw new FileNotFoundException("A versão " + versao + " não tem o arquivo " + arquivo + ".");
+                }
+            }
+        }
+
+        /// <summary>Baixa para o arquivo e confere tamanho e SHA-256. Se algo não bate, apaga e avisa.</summary>
+        public static async Task Baixar(Pacote p, string destino, Action<double> progresso, CancellationToken ct)
+        {
+            try
+            {
+                using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                using (var sha = SHA256.Create())
+                {
+                    prazo.CancelAfter(30000);
+                    using (var r = await comDesvio.GetAsync(p.Url, HttpCompletionOption.ResponseHeadersRead, prazo.Token).ConfigureAwait(false))
+                    {
+                        r.EnsureSuccessStatusCode();
+                        using (var origem = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        // Conexão parada por 30 s: fecha e desiste
+                        using (prazo.Token.Register(() => origem.Dispose()))
+                        using (var saida = new FileStream(destino, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            var bloco = new byte[128 * 1024];
+                            long total = 0;
+                            int n;
+                            while ((n = await origem.ReadAsync(bloco, 0, bloco.Length, prazo.Token).ConfigureAwait(false)) > 0)
+                            {
+                                prazo.CancelAfter(30000);
+                                total += n;
+                                if (total > p.Tamanho) throw new InvalidDataException("O arquivo baixado não confere.");
+                                sha.TransformBlock(bloco, 0, n, null, 0);
+                                saida.Write(bloco, 0, n);
+                                progresso?.Invoke((double)total / p.Tamanho);
+                            }
+                            sha.TransformFinalBlock(bloco, 0, 0);
+                            var lido = BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
+                            if (total != p.Tamanho || lido != p.Sha256) throw new InvalidDataException("O arquivo baixado não confere.");
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                try { File.Delete(destino); } catch { }
+                throw;
+            }
+        }
+    }
+}

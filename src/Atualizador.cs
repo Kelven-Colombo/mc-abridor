@@ -1,0 +1,145 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace MCAbridor
+{
+    /// <summary>Guarda, atualiza e abre um programa. O caminho do .exe é sempre o mesmo (menus e atalhos continuam valendo).</summary>
+    public class Atualizador
+    {
+        public class Estado
+        {
+            public string Versao { get; set; }
+            public string Anterior { get; set; }
+            /// <summary>Versão recusada em "Voltar versão": não instala de novo, espera a próxima.</summary>
+            public string Pular { get; set; }
+        }
+
+        readonly Programa prog;
+        readonly string pasta;
+
+        public string Exe => Path.Combine(pasta, prog.Arquivo);
+        string ExeAnterior => Path.Combine(pasta, "anterior", prog.Arquivo);
+        string ArqEstado => Path.Combine(pasta, "estado.json");
+
+        public Atualizador(Programa p)
+        {
+            prog = p;
+            pasta = Path.Combine(Instalacao.Pasta, "programas", p.Id);
+        }
+
+        public bool Instalado => File.Exists(Exe);
+        public bool TemAnterior => File.Exists(ExeAnterior) && LerEstado().Anterior != null;
+
+        public Estado LerEstado()
+        {
+            try { return new JavaScriptSerializer().Deserialize<Estado>(File.ReadAllText(ArqEstado)) ?? new Estado(); }
+            catch { return new Estado(); }
+        }
+
+        void Gravar(Estado e)
+        {
+            var tmp = ArqEstado + ".tmp";
+            File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(e));
+            File.Delete(ArqEstado);
+            File.Move(tmp, ArqEstado);
+        }
+
+        /// <summary>
+        /// Deixa o programa pronto para abrir. Devolve um aviso (não conseguiu atualizar, mas dá para usar) ou null.
+        /// Só falha se não há nenhuma versão no PC.
+        /// </summary>
+        public async Task<string> Preparar(Action<string, double> progresso, CancellationToken ct)
+        {
+            using (var trava = new Semaphore(1, 1, "MC-Abridor-" + prog.Id))
+            {
+                // Dois cliques seguidos: o segundo não baixa junto
+                if (!trava.WaitOne(0)) throw new OperationCanceledException("ocupado");
+                try { return await Task.Run(() => PrepararInterno(progresso, ct).GetAwaiter().GetResult()); }
+                finally { trava.Release(); }
+            }
+        }
+
+        async Task<string> PrepararInterno(Action<string, double> progresso, CancellationToken ct)
+        {
+            Directory.CreateDirectory(pasta);
+            // Troca interrompida no meio (queda de energia): volta a anterior
+            if (!Instalado && File.Exists(ExeAnterior))
+            {
+                File.Move(ExeAnterior, Exe);
+                var e = LerEstado();
+                Gravar(new Estado { Versao = e.Anterior ?? e.Versao });
+            }
+            try
+            {
+                var ultima = await GitHub.UltimaVersao(prog.Repo, ct).ConfigureAwait(false);
+                var estado = LerEstado();
+                if (ultima == null)
+                    return Instalado ? null : throw new FileNotFoundException("O " + prog.Nome + " ainda não foi publicado.");
+                if (Instalado && (ultima == estado.Versao || ultima == estado.Pular)) return null;
+                if (Instalado && EmUso()) return null; // aberto agora: atualiza na próxima vez
+
+                progresso(Instalado ? "Atualizando" : "Baixando", 0);
+                var pacote = await GitHub.Pacote(prog.Repo, ultima, prog.Arquivo, ct).ConfigureAwait(false);
+                var novo = Path.Combine(pasta, "novo.tmp");
+                await GitHub.Baixar(pacote, novo, x => progresso(null, x), ct).ConfigureAwait(false);
+                if (Instalado && EmUso()) { File.Delete(novo); return null; }
+                Trocar(novo, estado, ultima);
+                return null;
+            }
+            catch (Exception e)
+            {
+                if (!Instalado) throw;
+                if (ct.IsCancellationRequested) return null;
+                Instalacao.Registrar(prog.Id, e);
+                return "Não deu para procurar versão nova. Abrindo a que já está neste PC.";
+            }
+        }
+
+        void Trocar(string novo, Estado estado, string versao)
+        {
+            if (!Instalado)
+            {
+                File.Move(novo, Exe);
+                Gravar(new Estado { Versao = versao });
+                return;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(ExeAnterior));
+            File.Delete(ExeAnterior);
+            File.Move(Exe, ExeAnterior);
+            try { File.Move(novo, Exe); }
+            catch { File.Move(ExeAnterior, Exe); throw; }
+            Gravar(new Estado { Versao = versao, Anterior = estado.Versao });
+        }
+
+        /// <summary>Troca pela versão anterior e não instala de novo a que deu problema.</summary>
+        public void VoltarVersao()
+        {
+            if (EmUso()) throw new InvalidOperationException("Feche o " + prog.Nome + " antes.");
+            var e = LerEstado();
+            var tmp = Path.Combine(pasta, "troca.tmp");
+            File.Delete(tmp);
+            File.Move(Exe, tmp);
+            try { File.Move(ExeAnterior, Exe); }
+            catch { File.Move(tmp, Exe); throw; }
+            File.Delete(tmp);
+            Gravar(new Estado { Versao = e.Anterior, Pular = e.Versao });
+        }
+
+        bool EmUso()
+        {
+            try { using (new FileStream(Exe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return false; }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+
+        public void Abrir()
+        {
+            try { Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, WorkingDirectory = pasta }); }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { } // recusou o administrador
+        }
+    }
+}

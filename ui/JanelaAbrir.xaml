@@ -1,0 +1,15 @@
+<Window x:Class="MCAbridor.JanelaAbrir"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MC Abridor" Icon="/recursos/icone.ico" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Fundo}" FontFamily="{DynamicResource Fonte}"
+        Foreground="{DynamicResource Texto}" UseLayoutRounding="True">
+  <StackPanel Margin="20">
+    <TextBlock x:Name="titulo" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+    <TextBlock x:Name="detalhe" FontSize="14" Foreground="{DynamicResource Texto2}" TextWrapping="Wrap" Margin="0,6,0,16"/>
+    <ProgressBar x:Name="barra" Maximum="1" Margin="0,0,0,16"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="botao" Content="Abrir sem atualizar" Click="Botao_Click"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

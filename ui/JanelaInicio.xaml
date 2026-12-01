@@ -1,0 +1,20 @@
+<Window x:Class="MCAbridor.JanelaInicio"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MC Abridor" Icon="/recursos/icone.ico" Width="560" SizeToContent="Height" MaxHeight="760" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Fundo}" FontFamily="{DynamicResource Fonte}"
+        Foreground="{DynamicResource Texto}" UseLayoutRounding="True">
+  <StackPanel Margin="20">
+    <TextBlock Text="Tudo pronto neste PC" FontSize="18" FontWeight="Bold"/>
+    <TextBlock FontSize="14" Foreground="{DynamicResource Texto2}" TextWrapping="Wrap" Margin="0,4,0,16"
+               Text="Abra os programas pelo MC Hub, por aqui ou por um atalho. Eles se atualizam sozinhos ao abrir."/>
+    <Border x:Name="caixaAviso" Background="{DynamicResource AvisoFundo}" CornerRadius="14" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
+      <TextBlock x:Name="aviso" Foreground="{DynamicResource AvisoTexto}" FontSize="14" TextWrapping="Wrap"/>
+    </Border>
+    <StackPanel x:Name="lista"/>
+    <DockPanel Margin="0,4,0,0">
+      <Button DockPanel.Dock="Right" Style="{StaticResource BotaoTexto}" Foreground="{DynamicResource PerigoTexto}" Content="Remover deste PC" Click="Remover_Click"/>
+      <TextBlock x:Name="versao" FontSize="12" Foreground="{DynamicResource Texto3}" VerticalAlignment="Center"/>
+    </DockPanel>
+  </StackPanel>
+</Window>
