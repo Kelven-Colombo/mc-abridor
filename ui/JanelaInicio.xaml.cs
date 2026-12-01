@@ -26,14 +26,14 @@ namespace MCAbridor
         void Montar()
         {
             lista.Children.Clear();
-            foreach (var p in Catalogo.Programas) lista.Children.Add(Linha(p));
+            foreach (var p in Catalogo.Programas) if (p.DeBaixar) lista.Children.Add(Linha(p));
         }
 
         UIElement Linha(Programa p)
         {
             var a = new Atualizador(p);
             var nome = new TextBlock { Text = p.Nome, FontSize = 16, FontWeight = FontWeights.Bold };
-            var sub = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Text = p.Descricao + (a.Instalado ? " · " + a.LerEstado().Versao : " · será baixado ao abrir") };
+            var sub = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Text = p.Descricao + (a.Instalado ? (a.LerEstado().Versao is string v ? " · " + v : "") : " · será baixado ao abrir") };
             sub.SetResourceReference(TextBlock.ForegroundProperty, "Texto3");
 
             var acoes = new WrapPanel { Margin = new Thickness(-10, 6, 0, -4) };

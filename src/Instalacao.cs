@@ -48,7 +48,10 @@ namespace MCAbridor
         public static void AtalhoNaMesa(Programa p) =>
             CriarAtalho(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), p.Nome + ".lnk"), "abrir " + p.Id, p.Descricao, new Atualizador(p).Exe);
 
-        static void CriarAtalho(string arquivo, string args, string descricao, string icone)
+        /// <summary>Pasta do menu Iniciar com os sites abertos pelo abridor</summary>
+        public const string PastaSites = "MC Hub";
+
+        public static void CriarAtalho(string arquivo, string args, string descricao, string icone)
         {
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             dynamic a = shell.CreateShortcut(arquivo);
@@ -79,13 +82,13 @@ namespace MCAbridor
         }
 
         /// <summary>O próprio abridor procura versão nova, no máximo a cada 6 horas. Vale na próxima abertura.</summary>
-        public static async Task AtualizarSe()
+        public static async Task AtualizarSe(bool jaJa = false)
         {
             if (!Rodando) return;
             try
             {
                 var marca = Path.Combine(Pasta, "conferido.txt");
-                if (File.Exists(marca) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marca) < TimeSpan.FromHours(6)) return;
+                if (!jaJa && File.Exists(marca) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marca) < TimeSpan.FromHours(6)) return;
                 using (var prazo = new CancellationTokenSource(TimeSpan.FromMinutes(2)))
                 {
                     var tag = await GitHub.UltimaVersao(Catalogo.RepoAbridor, prazo.Token).ConfigureAwait(false);
@@ -108,6 +111,7 @@ namespace MCAbridor
             Registry.CurrentUser.DeleteSubKeyTree(Chave, false);
             try { File.Delete(Atalho); } catch { }
             var mesa = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            try { Directory.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), PastaSites), true); } catch { }
             foreach (var p in Catalogo.Programas)
             {
                 var f = Path.Combine(mesa, p.Nome + ".lnk");

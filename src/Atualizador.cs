@@ -21,7 +21,8 @@ namespace MCAbridor
         readonly Programa prog;
         readonly string pasta;
 
-        public string Exe => Path.Combine(pasta, prog.Arquivo);
+        bool Instalador => prog.Tipo == Tipo.Instalador;
+        public string Exe => Instalador ? prog.ExeInstalado : Path.Combine(pasta, prog.Arquivo);
         string ExeAnterior => Path.Combine(pasta, "anterior", prog.Arquivo);
         string ArqEstado => Path.Combine(pasta, "estado.json");
 
@@ -32,7 +33,7 @@ namespace MCAbridor
         }
 
         public bool Instalado => File.Exists(Exe);
-        public bool TemAnterior => File.Exists(ExeAnterior) && LerEstado().Anterior != null;
+        public bool TemAnterior => !Instalador && File.Exists(ExeAnterior) && LerEstado().Anterior != null;
 
         public Estado LerEstado()
         {
@@ -67,7 +68,7 @@ namespace MCAbridor
         {
             Directory.CreateDirectory(pasta);
             // Troca interrompida no meio (queda de energia): volta a anterior
-            if (!Instalado && File.Exists(ExeAnterior))
+            if (!Instalador && !Instalado && File.Exists(ExeAnterior))
             {
                 File.Move(ExeAnterior, Exe);
                 var e = LerEstado();
@@ -87,7 +88,8 @@ namespace MCAbridor
                 var novo = Path.Combine(pasta, "novo.tmp");
                 await GitHub.Baixar(pacote, novo, x => progresso(null, x), ct).ConfigureAwait(false);
                 if (Instalado && EmUso()) { File.Delete(novo); return null; }
-                Trocar(novo, estado, ultima);
+                if (Instalador) { progresso("Instalando", 1); Instalar(novo, ultima); }
+                else Trocar(novo, estado, ultima);
                 return null;
             }
             catch (Exception e)
@@ -97,6 +99,24 @@ namespace MCAbridor
                 Instalacao.Registrar(prog.Id, e);
                 return "Não deu para procurar versão nova. Abrindo a que já está neste PC.";
             }
+        }
+
+        /// <summary>Roda o instalador sem perguntas e confere se o programa apareceu.</summary>
+        void Instalar(string novo, string versao)
+        {
+            var inst = Path.Combine(pasta, prog.Arquivo);
+            File.Delete(inst);
+            File.Move(novo, inst);
+            try
+            {
+                using (var p = Process.Start(new ProcessStartInfo(inst, "/S") { UseShellExecute = false }))
+                {
+                    if (!p.WaitForExit(300000)) throw new TimeoutException("O instalador não terminou.");
+                    if (p.ExitCode != 0 || !Instalado) throw new InvalidDataException("O instalador do " + prog.Nome + " não funcionou.");
+                }
+                Gravar(new Estado { Versao = versao });
+            }
+            finally { try { File.Delete(inst); } catch { } }
         }
 
         void Trocar(string novo, Estado estado, string versao)
@@ -138,7 +158,7 @@ namespace MCAbridor
 
         public void Abrir()
         {
-            try { Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, WorkingDirectory = pasta }); }
+            try { Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(Exe) }); }
             catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { } // recusou o administrador
         }
     }

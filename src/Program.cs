@@ -23,6 +23,13 @@ namespace MCAbridor
 
             var id = IdPedido(args);
             var prog = id == null ? null : Catalogo.PorId(id);
+            if (prog != null && !prog.DeBaixar)
+            {
+                try { Sites.Abrir(prog); }
+                catch (Exception e) { Instalacao.Registrar(id, e); MessageBox.Show("Não deu para abrir o " + prog.Nome + ".", "MC Abridor"); }
+                Instalacao.AtualizarSe().GetAwaiter().GetResult();
+                return 0;
+            }
             if (prog != null)
             {
                 app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -39,7 +46,8 @@ namespace MCAbridor
             if (args.Length > 0 && id != null) aviso = "Este programa não está na lista. Feche e abra de novo daqui a pouco: o abridor pode estar se atualizando.";
             try { Instalacao.Instalar(); }
             catch (Exception e) { Instalacao.Registrar("instalar", e); aviso = "Não deu para instalar: " + e.Message; }
-            Task.Run(() => Instalacao.AtualizarSe());
+            // Pedido desconhecido pode ser de um abridor mais novo: confere na hora
+            Task.Run(() => Instalacao.AtualizarSe(aviso != null));
             return app.Run(new JanelaInicio(aviso));
         }
 
