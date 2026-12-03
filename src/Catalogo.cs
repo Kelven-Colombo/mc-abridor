@@ -36,8 +36,8 @@ namespace MCLauncher
     /// </summary>
     public static class Catalogo
     {
-        public const string RepoLauncher = "Kelven-Colombo/mc-abridor";
-        /// <summary>Nome antigo do .exe. As versões 1.1 e anteriores só se atualizam se a release tiver um arquivo com este nome.</summary>
+        public const string RepoLauncher = "Kelven-Colombo/mc-launcher";
+        /// <summary>Nome do .exe até a 1.1 (a pasta antiga e o link de download do MC Hub ainda usam este nome).</summary>
         public const string ArquivoAntigo = "MC-Abridor.exe";
         public const string ArquivoLauncher = "MC-Launcher.exe";
 

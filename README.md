@@ -13,7 +13,7 @@ Abre os programas da MC Serviços no Windows, sempre na última versão publicad
 - Só abre o que está na lista em `src/Catalogo.cs`.
 - O próprio launcher também se atualiza (confere ao abrir a janela; vale na próxima vez que abrir).
 
-Baixar: **[MC-Launcher.exe](https://github.com/Kelven-Colombo/mc-abridor/releases/latest/download/MC-Launcher.exe)**. Não é assinado: na primeira vez o Windows mostra "o Windows protegeu o computador" → *Mais informações* → *Executar assim mesmo*.
+Baixar: **[MC-Launcher.exe](https://github.com/Kelven-Colombo/mc-launcher/releases/latest/download/MC-Launcher.exe)**. Não é assinado: na primeira vez o Windows mostra "o Windows protegeu o computador" → *Mais informações* → *Executar assim mesmo*.
 
 ## Desenvolver
 
@@ -22,9 +22,9 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 python testes\testar.py
 ```
 
-Na release, publique **os dois** arquivos de `dist\`: `MC-Launcher.exe` e `MC-Abridor.exe` (o mesmo programa com o nome antigo). O MC Abridor 1.1 só se atualiza baixando o nome antigo; depois de atualizado, ele se muda sozinho para MC Launcher.
+Na release, publique **os dois** arquivos de `dist\`: `MC-Launcher.exe` e `MC-Abridor.exe` (o mesmo programa com o nome antigo), enquanto o botão de download do MC Hub ainda baixar `MC-Abridor.exe`.
 
-O repositório continua `mc-abridor`. A partir da 1.2, o launcher segue o desvio do GitHub quando um repositório é renomeado; a 1.1 e anteriores não seguem. Então só renomeie depois que os PCs estiverem na 1.2 ou mais nova.
+O repositório se chamava `mc-abridor` e foi renomeado para `mc-launcher` em 03/12/2026, depois que todos os PCs da loja estavam na 1.2. O GitHub desvia o nome antigo para o novo; não crie outro repositório chamado `mc-abridor`, senão o desvio para de funcionar.
 
 Ícone: `recursos\gerar-icone.ps1` desenha e grava `recursos\icone.ico`.
 
