@@ -40,25 +40,43 @@ namespace MCLauncher
             return c;
         }
 
+        /// <summary>Repositórios renomeados no GitHub: nome antigo → nome novo, achados ao procurar versão.</summary>
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> renomeados = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+        static readonly Regex Ultima = new Regex(@"\A/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/releases/latest\z", RegexOptions.CultureInvariant);
+
+        static string Nome(string repo) => renomeados.TryGetValue(repo, out var novo) ? novo : repo;
+
         /// <summary>
         /// Versão (tag) da última release; null se não há nenhuma. Usa o desvio da página em vez da API:
         /// a API limita a 60 consultas por hora e a loja toda sai pela mesma internet.
+        /// Se o repositório foi renomeado, o GitHub desvia para o nome novo: segue, mas só dentro do próprio GitHub.
         /// </summary>
         public static async Task<string> UltimaVersao(string repo, CancellationToken ct)
         {
-            using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            for (var tentativa = 0; tentativa < 3; tentativa++)
             {
-                prazo.CancelAfter(6000);
-                using (var r = await semDesvio.GetAsync(site + "/" + repo + "/releases/latest", HttpCompletionOption.ResponseHeadersRead, prazo.Token).ConfigureAwait(false))
+                using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
-                    var destino = r.Headers.Location?.OriginalString ?? "";
-                    const string marca = "/releases/tag/";
-                    var i = destino.IndexOf(marca, StringComparison.Ordinal);
-                    if (i >= 0) return Uri.UnescapeDataString(destino.Substring(i + marca.Length));
-                    if ((int)r.StatusCode >= 400) throw new HttpRequestException("GitHub respondeu " + (int)r.StatusCode);
-                    return null;
+                    prazo.CancelAfter(6000);
+                    using (var r = await semDesvio.GetAsync(site + "/" + Nome(repo) + "/releases/latest", HttpCompletionOption.ResponseHeadersRead, prazo.Token).ConfigureAwait(false))
+                    {
+                        var destino = r.Headers.Location?.OriginalString ?? "";
+                        const string marca = "/releases/tag/";
+                        var i = destino.IndexOf(marca, StringComparison.Ordinal);
+                        if (i >= 0) return Uri.UnescapeDataString(destino.Substring(i + marca.Length));
+                        if (destino.StartsWith(site + "/", StringComparison.OrdinalIgnoreCase)) destino = destino.Substring(site.Length);
+                        var m = Ultima.Match(destino);
+                        if (m.Success && !string.Equals(m.Groups[1].Value, Nome(repo), StringComparison.OrdinalIgnoreCase))
+                        {
+                            renomeados[repo] = m.Groups[1].Value;
+                            continue;
+                        }
+                        if ((int)r.StatusCode >= 400) throw new HttpRequestException("GitHub respondeu " + (int)r.StatusCode);
+                        return null;
+                    }
                 }
             }
+            throw new HttpRequestException("O GitHub desviou demais.");
         }
 
         static readonly Regex Digest = new Regex(@"sha256:([0-9a-f]{64})", RegexOptions.CultureInvariant);
@@ -70,6 +88,7 @@ namespace MCLauncher
         /// </summary>
         public static async Task<Pacote> Pacote(string repo, string versao, string arquivo, CancellationToken ct)
         {
+            repo = Nome(repo);
             try
             {
                 var p = await PacoteDaPagina(repo, versao, arquivo, ct).ConfigureAwait(false);

@@ -2,14 +2,19 @@
 import hashlib, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO = 'Kelven-Colombo/FotoPrint'
-srv = {'versao': 'v1', 'dados': b'programa v1', 'sha': None, 'api': 200, 'cortar': False, 'sem_digest': False, 'baixadas': 0, 'pagina': 'ok', 'consultas_api': 0}
+ANTIGO = 'Kelven-Colombo/FotoPrint'
+NOVO = 'Kelven-Colombo/FotoPrint-Novo'
+srv = {'versao': 'v1', 'dados': b'programa v1', 'sha': None, 'api': 200, 'cortar': False, 'sem_digest': False, 'baixadas': 0, 'pagina': 'ok', 'consultas_api': 0, 'renomeado': False}
 
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         base = f'http://127.0.0.1:{porta}'
-        if self.path == f'/{REPO}/releases/latest':
+        # Repositório renomeado: o nome antigo só desvia o "latest" para o novo, como o GitHub
+        REPO = NOVO if srv['renomeado'] else ANTIGO
+        if srv['renomeado'] and self.path == f'/{ANTIGO}/releases/latest':
+            self.send_response(301); self.send_header('Location', f'{base}/{NOVO}/releases/latest'); self.end_headers()
+        elif self.path == f'/{REPO}/releases/latest':
             self.send_response(302)
             self.send_header('Location', f'{base}/{REPO}/releases' + (f"/tag/{srv['versao']}" if srv['versao'] else ''))
             self.end_headers()
@@ -90,6 +95,8 @@ try:
     confere('instala a próxima', rodar(), ['ok', 'v3', 'v1', '', '', 'programa v3'])
     os.remove(os.path.join(prog, 'FotoPrint.exe'))
     confere('troca interrompida: recupera e atualiza', rodar(), ['ok', 'v3', 'v1', '', '', 'programa v3'])
+    srv.update(renomeado=True, versao='v4', dados=b'programa v4')
+    confere('repositório renomeado: segue e atualiza', rodar(), ['ok', 'v4', 'v3', '', '', 'programa v4'])
 finally:
     s.shutdown(); shutil.rmtree(pasta, ignore_errors=True)
 print('falhas:', falhas)

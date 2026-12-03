@@ -22,4 +22,10 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 python testes\testar.py
 ```
 
+Na release, publique **os dois** arquivos de `dist\`: `MC-Launcher.exe` e `MC-Abridor.exe` (o mesmo programa com o nome antigo). O MC Abridor 1.1 só se atualiza baixando o nome antigo; depois de atualizado, ele se muda sozinho para MC Launcher.
+
+O repositório continua `mc-abridor`. A partir da 1.2, o launcher segue o desvio do GitHub quando um repositório é renomeado; a 1.1 e anteriores não seguem. Então só renomeie depois que os PCs estiverem na 1.2 ou mais nova.
+
+Ícone: `recursos\gerar-icone.ps1` desenha e grava `recursos\icone.ico`.
+
 Programa novo: uma linha em `src/Catalogo.cs`, uma ferramenta no MC Hub e uma release com o `.exe` no repositório dele.
