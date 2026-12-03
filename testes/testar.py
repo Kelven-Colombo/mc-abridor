@@ -3,7 +3,7 @@ import hashlib, http.server, json, os, shutil, subprocess, sys, tempfile, thread
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = 'Kelven-Colombo/FotoPrint'
-srv = {'versao': 'v1', 'dados': b'programa v1', 'sha': None, 'api': 200, 'cortar': False, 'sem_digest': False, 'baixadas': 0}
+srv = {'versao': 'v1', 'dados': b'programa v1', 'sha': None, 'api': 200, 'cortar': False, 'sem_digest': False, 'baixadas': 0, 'pagina': 'ok', 'consultas_api': 0}
 
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -13,7 +13,16 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header('Location', f'{base}/{REPO}/releases' + (f"/tag/{srv['versao']}" if srv['versao'] else ''))
             self.end_headers()
+        elif self.path.startswith(f'/{REPO}/releases/expanded_assets/'):
+            # Como a página do GitHub: um <li> por arquivo, com o link e o "sha256:..."
+            if srv['pagina'] != 'ok' and srv['pagina'] != 'sem_sha': self.send_error(srv['pagina']); return
+            sha = srv['sha'] or hashlib.sha256(srv['dados']).hexdigest()
+            outro = '<li class="Box-row"><a href="/%s/releases/download/%s/outro.txt">outro.txt</a><span>sha256:%s</span></li>' % (REPO, srv['versao'], '1' * 64)
+            item = '<li class="Box-row"><a href="/%s/releases/download/%s/FotoPrint.exe" rel="nofollow">FotoPrint.exe</a>%s<span>12 MB</span></li>' % (
+                REPO, srv['versao'], '' if srv['pagina'] == 'sem_sha' else f'<span class="Truncate-text">sha256:{sha}</span>')
+            self.mandar(('<ul>' + outro + item + '</ul>').encode())
         elif self.path.startswith(f'/api/repos/{REPO}/releases/tags/'):
+            srv['consultas_api'] += 1
             if srv['api'] != 200: self.send_error(srv['api']); return
             a = {'name': 'FotoPrint.exe', 'size': len(srv['dados']), 'browser_download_url': srv.get('url') or f"{base}/{REPO}/releases/download/{srv['versao']}/FotoPrint.exe"}
             if not srv['sem_digest']: a['digest'] = 'sha256:' + (srv['sha'] or hashlib.sha256(srv['dados']).hexdigest())
@@ -59,19 +68,22 @@ try:
     confere('sem internet: usa a que tem', rodar('http://127.0.0.1:9'), ['ok', 'v1', '', '', FORA, 'programa v1'])
     srv.update(versao='v2', dados=b'programa v2', sha='0' * 64)
     confere('SHA errado: recusa', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
-    srv.update(sha=None, sem_digest=True)
-    confere('sem SHA: recusa', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
+    srv.update(sha=None, sem_digest=True, pagina='sem_sha')
+    confere('sem SHA na página nem na API: recusa', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
     srv.update(sem_digest=False, url='http://127.0.0.1:1/outro.exe')
-    confere('endereço de outro lugar: recusa', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
-    srv.update(url=None, cortar=True)
+    confere('endereço de outro lugar (API): recusa', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
+    srv.update(url=None, cortar=True, pagina='ok')
     confere('download cortado: recusa', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
-    srv.update(cortar=False, api=403)
-    confere('API no limite: usa a que tem', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
-    srv['api'] = 200
+    srv.update(cortar=False, api=403, pagina=404)
+    confere('API no limite e página fora: usa a que tem', rodar(), ['ok', 'v1', '', '', FORA, 'programa v1'])
+    srv['pagina'] = 'ok'
     confere('não sobra lixo', sorted(os.listdir(prog)), ['FotoPrint.exe', 'estado.json'])
     with open(os.path.join(prog, 'FotoPrint.exe'), 'rb'):
         confere('aberto: não troca agora', rodar(), ['ok', 'v1', '', '', '', 'programa v1'])
-    confere('atualiza', rodar(), ['ok', 'v2', 'v1', '', '', 'programa v2'])
+    n = srv['consultas_api']
+    confere('API no limite: atualiza pela página', rodar(), ['ok', 'v2', 'v1', '', '', 'programa v2'])
+    confere('pela página não gasta a API', srv['consultas_api'], n)
+    srv['api'] = 200
     rodar(cmd='--voltar')
     confere('voltou e não reinstala a ruim', rodar(), ['ok', 'v1', '', 'v2', '', 'programa v1'])
     srv.update(versao='v3', dados=b'programa v3')

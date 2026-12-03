@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -59,8 +61,54 @@ namespace MCAbridor
             }
         }
 
-        /// <summary>Endereço, tamanho e SHA-256 do arquivo da release.</summary>
+        static readonly Regex Digest = new Regex(@"sha256:([0-9a-f]{64})", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Endereço e SHA-256 do arquivo da release. Lê primeiro a página da release, que não tem o limite de
+        /// 60 consultas por hora da API (a loja toda sai pela mesma internet e o limite acaba). Se a página
+        /// não trouxer o arquivo com o SHA-256, usa a API.
+        /// </summary>
         public static async Task<Pacote> Pacote(string repo, string versao, string arquivo, CancellationToken ct)
+        {
+            try
+            {
+                var p = await PacoteDaPagina(repo, versao, arquivo, ct).ConfigureAwait(false);
+                if (p != null) return p;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested) { }
+            return await PacoteDaApi(repo, versao, arquivo, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// A lista de arquivos da release (a mesma que aparece na página). Cada arquivo fica num item
+        /// &lt;li&gt; com o link e o "sha256:...". O tamanho exato vem depois, no próprio download.
+        /// </summary>
+        static async Task<Pacote> PacoteDaPagina(string repo, string versao, string arquivo, CancellationToken ct)
+        {
+            using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                prazo.CancelAfter(10000);
+                var tag = Uri.EscapeDataString(versao);
+                using (var r = await comDesvio.GetAsync(site + "/" + repo + "/releases/expanded_assets/" + tag, prazo.Token).ConfigureAwait(false))
+                {
+                    if (!r.IsSuccessStatusCode) return null;
+                    var html = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    var caminho = "/" + repo + "/releases/download/" + tag + "/" + Uri.EscapeDataString(arquivo);
+                    string sha = null;
+                    foreach (var item in html.Split(new[] { "<li" }, StringSplitOptions.None))
+                    {
+                        if (item.IndexOf("href=\"" + caminho + "\"", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        var achados = Digest.Matches(item).Cast<Match>().Select(m => m.Groups[1].Value).Distinct().ToList();
+                        // Dois itens com o mesmo link ou dois SHA no item: não dá para ter certeza, usa a API
+                        if (sha != null || achados.Count != 1) return null;
+                        sha = achados[0];
+                    }
+                    return sha == null ? null : new Pacote { Url = site + caminho, Sha256 = sha, Tamanho = 0 };
+                }
+            }
+        }
+
+        static async Task<Pacote> PacoteDaApi(string repo, string versao, string arquivo, CancellationToken ct)
         {
             using (var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
@@ -97,6 +145,9 @@ namespace MCAbridor
                     using (var r = await comDesvio.GetAsync(p.Url, HttpCompletionOption.ResponseHeadersRead, prazo.Token).ConfigureAwait(false))
                     {
                         r.EnsureSuccessStatusCode();
+                        // Pela página da release o tamanho não vem exato: usa o que o download informa
+                        var tamanho = p.Tamanho > 0 ? p.Tamanho : r.Content.Headers.ContentLength ?? 0;
+                        if (tamanho <= 0) throw new InvalidDataException("O download não informou o tamanho.");
                         using (var origem = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
                         // Conexão parada por 30 s: fecha e desiste
                         using (prazo.Token.Register(() => origem.Dispose()))
@@ -109,14 +160,14 @@ namespace MCAbridor
                             {
                                 prazo.CancelAfter(30000);
                                 total += n;
-                                if (total > p.Tamanho) throw new InvalidDataException("O arquivo baixado não confere.");
+                                if (total > tamanho) throw new InvalidDataException("O arquivo baixado não confere.");
                                 sha.TransformBlock(bloco, 0, n, null, 0);
                                 saida.Write(bloco, 0, n);
-                                progresso?.Invoke((double)total / p.Tamanho);
+                                progresso?.Invoke((double)total / tamanho);
                             }
                             sha.TransformFinalBlock(bloco, 0, 0);
                             var lido = BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
-                            if (total != p.Tamanho || lido != p.Sha256) throw new InvalidDataException("O arquivo baixado não confere.");
+                            if (total != tamanho || lido != p.Sha256) throw new InvalidDataException("O arquivo baixado não confere.");
                         }
                     }
                 }
