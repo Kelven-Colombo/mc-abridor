@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
 
-namespace MCAbridor
+namespace MCLauncher
 {
     /// <summary>Claro ou escuro, conforme o Windows.</summary>
     public static class Tema
@@ -15,11 +15,11 @@ namespace MCAbridor
         {
             escuro = Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1), 0);
 #if DEBUG
-            var t = Environment.GetEnvironmentVariable("MCABRIDOR_TEMA");
+            var t = Environment.GetEnvironmentVariable("MCLAUNCHER_TEMA");
             if (!string.IsNullOrEmpty(t)) escuro = t == "escuro";
 #endif
             foreach (var d in new[] { escuro ? "Escuro" : "Claro", "Estilos" })
-                app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("/MC-Abridor;component/ui/" + d + ".xaml", UriKind.Relative)));
+                app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("/MC-Launcher;component/ui/" + d + ".xaml", UriKind.Relative)));
         }
 
         [DllImport("dwmapi.dll")]

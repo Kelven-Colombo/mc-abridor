@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace MCAbridor
+namespace MCLauncher
 {
     /// <summary>Guarda, atualiza e abre um programa. O caminho do .exe é sempre o mesmo (menus e atalhos continuam valendo).</summary>
     public class Atualizador
@@ -51,20 +51,20 @@ namespace MCAbridor
 
         /// <summary>
         /// Deixa o programa pronto para abrir. Devolve um aviso (não conseguiu atualizar, mas dá para usar) ou null.
-        /// Só falha se não há nenhuma versão no PC.
+        /// Só falha se não há nenhuma versão no PC. Com buscar = false, só baixa se ainda não houver nenhuma versão.
         /// </summary>
-        public async Task<string> Preparar(Action<string, double> progresso, CancellationToken ct)
+        public async Task<string> Preparar(Action<string, double> progresso, CancellationToken ct, bool buscar = true)
         {
-            using (var trava = new Semaphore(1, 1, "MC-Abridor-" + prog.Id))
+            using (var trava = new Semaphore(1, 1, "MC-Launcher-" + prog.Id))
             {
                 // Dois cliques seguidos: o segundo não baixa junto
                 if (!trava.WaitOne(0)) throw new OperationCanceledException("ocupado");
-                try { return await Task.Run(() => PrepararInterno(progresso, ct).GetAwaiter().GetResult()); }
+                try { return await Task.Run(() => PrepararInterno(progresso, ct, buscar).GetAwaiter().GetResult()); }
                 finally { trava.Release(); }
             }
         }
 
-        async Task<string> PrepararInterno(Action<string, double> progresso, CancellationToken ct)
+        async Task<string> PrepararInterno(Action<string, double> progresso, CancellationToken ct, bool buscar)
         {
             Directory.CreateDirectory(pasta);
             // Troca interrompida no meio (queda de energia): volta a anterior
@@ -74,6 +74,7 @@ namespace MCAbridor
                 var e = LerEstado();
                 Gravar(new Estado { Versao = e.Anterior ?? e.Versao });
             }
+            if (!buscar && Instalado) return null;
             try
             {
                 var ultima = await GitHub.UltimaVersao(prog.Repo, ct).ConfigureAwait(false);
@@ -99,6 +100,15 @@ namespace MCAbridor
                 Instalacao.Registrar(prog.Id, e);
                 return "Não deu para procurar versão nova. Abrindo a que já está neste PC.";
             }
+        }
+
+        /// <summary>Versão nova publicada que ainda não está neste PC; null se não há (ou se não está instalado).</summary>
+        public async Task<string> Novidade(CancellationToken ct)
+        {
+            if (!Instalado) return null;
+            var ultima = await GitHub.UltimaVersao(prog.Repo, ct).ConfigureAwait(false);
+            var estado = LerEstado();
+            return ultima == null || ultima == estado.Versao || ultima == estado.Pular ? null : ultima;
         }
 
         /// <summary>Roda o instalador sem perguntas e confere se o programa apareceu.</summary>
@@ -149,7 +159,7 @@ namespace MCAbridor
             Gravar(new Estado { Versao = e.Anterior, Pular = e.Versao });
         }
 
-        bool EmUso()
+        public bool EmUso()
         {
             try { using (new FileStream(Exe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return false; }
             catch (IOException) { return true; }

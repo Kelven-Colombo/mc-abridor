@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace MCAbridor
+namespace MCLauncher
 {
     public enum Tipo
     {
-        /// <summary>Um .exe único, guardado na pasta do abridor</summary>
+        /// <summary>Um .exe único, guardado na pasta do launcher</summary>
         Exe,
         /// <summary>Instalador silencioso; o programa fica onde ele instala</summary>
         Instalador,
@@ -31,13 +31,15 @@ namespace MCAbridor
     }
 
     /// <summary>
-    /// Os programas que o abridor conhece. Fica dentro do .exe de propósito: um site não consegue
-    /// pedir para abrir ou baixar nada fora desta lista. Programa novo = versão nova do abridor (ele se atualiza).
+    /// Os programas que o launcher conhece. Fica dentro do .exe de propósito: um site não consegue
+    /// pedir para abrir ou baixar nada fora desta lista. Programa novo = versão nova do launcher (ele se atualiza).
     /// </summary>
     public static class Catalogo
     {
-        public const string RepoAbridor = "Kelven-Colombo/mc-abridor";
-        public const string ArquivoAbridor = "MC-Abridor.exe";
+        public const string RepoLauncher = "Kelven-Colombo/mc-abridor";
+        /// <summary>Nome antigo do .exe. As versões 1.1 e anteriores só se atualizam se a release tiver um arquivo com este nome.</summary>
+        public const string ArquivoAntigo = "MC-Abridor.exe";
+        public const string ArquivoLauncher = "MC-Launcher.exe";
 
         public static readonly IReadOnlyList<Programa> Programas = new[]
         {

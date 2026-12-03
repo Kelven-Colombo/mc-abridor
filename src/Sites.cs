@@ -7,7 +7,7 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace MCAbridor
+namespace MCLauncher
 {
     /// <summary>Abre os sites como aplicativos (janela própria) e o Drive instalado no Windows.</summary>
     public static class Sites

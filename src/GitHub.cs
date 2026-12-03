@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace MCAbridor
+namespace MCLauncher
 {
     public class Pacote
     {
@@ -28,7 +28,7 @@ namespace MCAbridor
         {
 #if DEBUG
             // Só para os testes com servidor falso; a versão publicada fala apenas com o GitHub
-            var falso = Environment.GetEnvironmentVariable("MCABRIDOR_SERVIDOR");
+            var falso = Environment.GetEnvironmentVariable("MCLAUNCHER_SERVIDOR");
             if (!string.IsNullOrEmpty(falso)) { site = falso; api = falso + "/api"; }
 #endif
         }
@@ -36,7 +36,7 @@ namespace MCAbridor
         static HttpClient Cliente(bool desvio)
         {
             var c = new HttpClient(new HttpClientHandler { AllowAutoRedirect = desvio }) { Timeout = Timeout.InfiniteTimeSpan };
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("MC-Abridor");
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("MC-Launcher");
             return c;
         }
 

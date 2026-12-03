@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
-namespace MCAbridor
+namespace MCLauncher
 {
     static class Program
     {
@@ -19,6 +19,7 @@ namespace MCAbridor
 #endif
             var app = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose };
             Tema.Aplicar(app);
+            Instalacao.Migrar();
             Instalacao.Limpar();
 
             var id = IdPedido(args);
@@ -26,7 +27,7 @@ namespace MCAbridor
             if (prog != null && !prog.DeBaixar)
             {
                 try { Sites.Abrir(prog); }
-                catch (Exception e) { Instalacao.Registrar(id, e); MessageBox.Show("Não deu para abrir o " + prog.Nome + ".", "MC Abridor"); }
+                catch (Exception e) { Instalacao.Registrar(id, e); MessageBox.Show("Não deu para abrir o " + prog.Nome + ".", "MC Launcher"); }
                 Instalacao.AtualizarSe().GetAwaiter().GetResult();
                 return 0;
             }
@@ -43,12 +44,17 @@ namespace MCAbridor
             }
 
             string aviso = null;
-            if (args.Length > 0 && id != null) aviso = "Este programa não está na lista. Feche e abra de novo daqui a pouco: o abridor pode estar se atualizando.";
+            if (args.Length > 0 && id != null) aviso = "Este programa não está na lista. Feche e abra de novo daqui a pouco: o MC Launcher pode estar se atualizando.";
             try { Instalacao.Instalar(); }
             catch (Exception e) { Instalacao.Registrar("instalar", e); aviso = "Não deu para instalar: " + e.Message; }
-            // Pedido desconhecido pode ser de um abridor mais novo: confere na hora
-            Task.Run(() => Instalacao.AtualizarSe(aviso != null));
-            return app.Run(new JanelaInicio(aviso));
+            // A janela procura versão nova do launcher e dos programas assim que abre
+            var janela = new JanelaInicio(aviso);
+#if DEBUG
+            // Foto da janela depois de procurar as atualizações (para conferir o visual): MCLAUNCHER_FOTO=arquivo.png
+            var foto = Environment.GetEnvironmentVariable("MCLAUNCHER_FOTO");
+            if (!string.IsNullOrEmpty(foto)) janela.Procurou += () => janela.Dispatcher.BeginInvoke(new Action(() => { janela.Foto(foto); app.Shutdown(); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+#endif
+            return app.Run(janela);
         }
 
         /// <summary>"mchub://abrir/fotoprint" ou "abrir fotoprint". Qualquer outra coisa é ignorada.</summary>

@@ -1,16 +1,19 @@
-# MC Abridor
+# MC Launcher
+
+(Antes chamado MC Abridor.)
 
 Abre os programas da MC Serviços no Windows, sempre na última versão publicada no GitHub.
 
 - Um único `.exe` pequeno, sem administrador (usa o .NET Framework 4.8, que já vem no Windows 10/11).
-- Na primeira vez, ele se instala em `%LocalAppData%\MC-Abridor` e registra os links `mchub://`, usados pelo MC Hub.
-- Ao abrir um programa: confere a última release, baixa se houver versão nova, valida o SHA-256, guarda a anterior e abre. Sem internet, abre a que já está no PC. Programa aberto só é trocado na próxima vez.
+- Na primeira vez, ele se instala em `%LocalAppData%\MC-Launcher` e registra os links `mchub://`, usados pelo MC Hub. Quem tinha o MC Abridor é levado para a pasta nova sozinho, com os programas e atalhos.
+- A janela mostra o ícone de cada programa e, assim que abre, procura versão nova de todos. Quando há, aparece o botão **Atualizar** ao lado do **Abrir**: por ali, *Abrir* só abre a versão que já está no PC.
+- Ao abrir um programa pelo MC Hub ou por um atalho: confere a última release, baixa se houver versão nova, valida o SHA-256, guarda a anterior e abre. Sem internet, abre a que já está no PC. Programa aberto só é trocado na próxima vez.
 - Sites (WhatsApp, Bling, Canva…) abrem como aplicativo: usa o que já está instalado no Chrome ou no Edge; se não houver, abre em janela própria e deixa um atalho no menu Iniciar.
 - O Drive abre a unidade da conta da loja no Windows; sem ela, abre o site.
 - Só abre o que está na lista em `src/Catalogo.cs`.
-- O próprio abridor também se atualiza.
+- O próprio launcher também se atualiza (confere ao abrir a janela; vale na próxima vez que abrir).
 
-Baixar: **[MC-Abridor.exe](https://github.com/Kelven-Colombo/mc-abridor/releases/latest/download/MC-Abridor.exe)**. Não é assinado: na primeira vez o Windows mostra "o Windows protegeu o computador" → *Mais informações* → *Executar assim mesmo*.
+Baixar: **[MC-Launcher.exe](https://github.com/Kelven-Colombo/mc-abridor/releases/latest/download/MC-Launcher.exe)**. Não é assinado: na primeira vez o Windows mostra "o Windows protegeu o computador" → *Mais informações* → *Executar assim mesmo*.
 
 ## Desenvolver
 

@@ -37,15 +37,15 @@ class H(http.server.BaseHTTPRequestHandler):
 
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); porta = s.server_address[1]
 threading.Thread(target=s.serve_forever, daemon=True).start()
-subprocess.run(['dotnet', 'build', 'MC-Abridor.csproj', '-c', 'Debug', '-nologo', '-v', 'quiet'], cwd=RAIZ, check=True)
-EXE = os.path.join(RAIZ, 'bin', 'Debug', 'net48', 'MC-Abridor.exe')
-pasta = tempfile.mkdtemp(prefix='mcabridor')
+subprocess.run(['dotnet', 'build', 'MC-Launcher.csproj', '-c', 'Debug', '-nologo', '-v', 'quiet'], cwd=RAIZ, check=True)
+EXE = os.path.join(RAIZ, 'bin', 'Debug', 'net48', 'MC-Launcher.exe')
+pasta = tempfile.mkdtemp(prefix='mclauncher')
 prog = os.path.join(pasta, 'programas', 'fotoprint')
 
 def rodar(servidor=None, cmd='--preparar'):
     f = os.path.join(pasta, 'saida.txt')
     if os.path.exists(f): os.remove(f)
-    subprocess.run([EXE, cmd, 'fotoprint'], env={**os.environ, 'MCABRIDOR_PASTA': pasta, 'MCABRIDOR_SERVIDOR': servidor or f'http://127.0.0.1:{porta}'}, timeout=60)
+    subprocess.run([EXE, cmd, 'fotoprint'], env={**os.environ, 'MCLAUNCHER_PASTA': pasta, 'MCLAUNCHER_SERVIDOR': servidor or f'http://127.0.0.1:{porta}'}, timeout=60)
     return open(f, encoding='utf-8').read().split('|') if os.path.exists(f) else None
 
 falhas = 0

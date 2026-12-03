@@ -6,24 +6,34 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
-namespace MCAbridor
+namespace MCLauncher
 {
-    /// <summary>Instala o abridor no perfil do usuário (sem administrador), registra o mchub:// e se atualiza.</summary>
+    /// <summary>Instala o launcher no perfil do usuário (sem administrador), registra o mchub:// e se atualiza.</summary>
     public static class Instalacao
     {
         const string Chave = @"Software\Classes\mchub";
 
         public static readonly string Pasta = PastaBase();
-        public static string Exe => Path.Combine(Pasta, Catalogo.ArquivoAbridor);
+        public static string Exe => Path.Combine(Pasta, Catalogo.ArquivoLauncher);
         static string Atual => Assembly.GetExecutingAssembly().Location;
         public static Version Versao => Assembly.GetExecutingAssembly().GetName().Version;
-        static string Atalho => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "MC Abridor.lnk");
+        static string Programas => Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        static string Atalho => Path.Combine(Programas, "MC Launcher.lnk");
 
         static string PastaBase()
         {
 #if DEBUG
-            var teste = Environment.GetEnvironmentVariable("MCABRIDOR_PASTA");
+            var teste = Environment.GetEnvironmentVariable("MCLAUNCHER_PASTA");
             if (!string.IsNullOrEmpty(teste)) return teste;
+#endif
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MC-Launcher");
+        }
+
+        /// <summary>Onde o launcher ficava quando se chamava MC Abridor (até a 1.1)</summary>
+        static string PastaAntiga()
+        {
+#if DEBUG
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MCLAUNCHER_PASTA"))) return null;
 #endif
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MC-Abridor");
         }
@@ -34,7 +44,12 @@ namespace MCAbridor
         public static void Instalar()
         {
             Directory.CreateDirectory(Pasta);
-            if (!Rodando) Substituir(() => File.Copy(Atual, Exe, true));
+            // Não troca um launcher mais novo, que já se atualizou, por este
+            if (!Rodando && !(File.Exists(Exe) && VersaoDe(Exe) > Versao)) Substituir(() => File.Copy(Atual, Exe, true));
+#if DEBUG
+            // Teste numa pasta temporária: não mexe no mchub:// nem nos atalhos de verdade
+            if (PastaAntiga() == null) return;
+#endif
             using (var k = Registry.CurrentUser.CreateSubKey(Chave))
             {
                 k.SetValue("", "URL:MC Hub");
@@ -42,13 +57,98 @@ namespace MCAbridor
                 using (var i = k.CreateSubKey("DefaultIcon")) i.SetValue("", "\"" + Exe + "\",0");
                 using (var c = k.CreateSubKey(@"shell\open\command")) c.SetValue("", "\"" + Exe + "\" \"%1\"");
             }
-            CriarAtalho(Atalho, "", "MC Abridor", Exe);
+            CriarAtalho(Atalho, "", "MC Launcher", Exe);
+        }
+
+        static Version VersaoDe(string exe)
+        {
+            try { var i = FileVersionInfo.GetVersionInfo(exe); return new Version(i.FileMajorPart, i.FileMinorPart, i.FileBuildPart, i.FilePrivatePart); }
+            catch { return new Version(0, 0); }
+        }
+
+        /// <summary>
+        /// O MC Abridor virou MC Launcher: leva os programas baixados para a pasta nova, troca o mchub:// e os
+        /// atalhos e apaga a pasta antiga. Se algo estiver aberto, tenta de novo na próxima vez.
+        /// </summary>
+        public static void Migrar()
+        {
+            var antiga = PastaAntiga();
+            if (antiga == null || !Directory.Exists(antiga)) return;
+            try
+            {
+                var exeAntigo = Path.Combine(antiga, Catalogo.ArquivoAntigo);
+                Directory.CreateDirectory(Pasta);
+                var tudo = true;
+                foreach (var sub in new[] { "programas", "icones" }) tudo &= Mover(Path.Combine(antiga, sub), Path.Combine(Pasta, sub));
+                Instalar();
+                try { File.Delete(Path.Combine(Programas, "MC Abridor.lnk")); } catch { }
+                foreach (var f in AtalhosPara(exeAntigo))
+                {
+                    try
+                    {
+                        dynamic a = Shell().CreateShortcut(f);
+                        a.TargetPath = Exe;
+                        a.WorkingDirectory = Pasta;
+                        string icone = a.IconLocation ?? "";
+                        if (icone.StartsWith(antiga + "\\", StringComparison.OrdinalIgnoreCase))
+                            a.IconLocation = Pasta + icone.Substring(antiga.Length).Replace("\\" + Catalogo.ArquivoAntigo + ",", "\\" + Catalogo.ArquivoLauncher + ",");
+                        a.Save();
+                    }
+                    catch { }
+                }
+                if (!tudo) return;
+                // Este .exe pode ser o antigo, aberto agora: apaga depois de fechar
+                if (Atual.StartsWith(antiga + "\\", StringComparison.OrdinalIgnoreCase))
+                    Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 6 127.0.0.1 >nul & rmdir /s /q \"" + antiga + "\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+                else Directory.Delete(antiga, true);
+            }
+            catch (Exception e) { Registrar("migrar", e); }
+        }
+
+        /// <summary>Move a pasta; se a nova já existe, move só o que falta. Devolve false se algo ficou para trás.</summary>
+        static bool Mover(string de, string para)
+        {
+            if (!Directory.Exists(de)) return true;
+            try
+            {
+                if (!Directory.Exists(para)) { Directory.Move(de, para); return true; }
+                foreach (var d in Directory.GetDirectories(de))
+                {
+                    var destino = Path.Combine(para, Path.GetFileName(d));
+                    if (Directory.Exists(destino)) Directory.Delete(d, true); else Directory.Move(d, destino);
+                }
+                foreach (var f in Directory.GetFiles(de))
+                {
+                    var destino = Path.Combine(para, Path.GetFileName(f));
+                    if (File.Exists(destino)) File.Delete(f); else File.Move(f, destino);
+                }
+                Directory.Delete(de, true);
+                return true;
+            }
+            catch (Exception e) { Registrar("migrar", e); return false; }
+        }
+
+        static dynamic Shell() => Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+
+        /// <summary>Atalhos da área de trabalho e da pasta de sites que abrem por este .exe</summary>
+        static System.Collections.Generic.List<string> AtalhosPara(string exe)
+        {
+            var achados = new System.Collections.Generic.List<string>();
+            var shell = Shell();
+            foreach (var pasta in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.Combine(Programas, PastaSites) })
+            {
+                string[] arquivos;
+                try { arquivos = Directory.GetFiles(pasta, "*.lnk"); } catch { continue; }
+                foreach (var f in arquivos)
+                    try { if (string.Equals((string)shell.CreateShortcut(f).TargetPath, exe, StringComparison.OrdinalIgnoreCase)) achados.Add(f); } catch { }
+            }
+            return achados;
         }
 
         public static void AtalhoNaMesa(Programa p) =>
             CriarAtalho(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), p.Nome + ".lnk"), "abrir " + p.Id, p.Descricao, new Atualizador(p).Exe);
 
-        /// <summary>Pasta do menu Iniciar com os sites abertos pelo abridor</summary>
+        /// <summary>Pasta do menu Iniciar com os sites abertos pelo launcher</summary>
         public const string PastaSites = "MC Hub";
 
         public static void CriarAtalho(string arquivo, string args, string descricao, string icone)
@@ -81,48 +181,44 @@ namespace MCAbridor
             try { foreach (var f in Directory.GetFiles(Pasta, "*.velho")) try { File.Delete(f); } catch { } } catch { }
         }
 
-        /// <summary>O próprio abridor procura versão nova, no máximo a cada 6 horas. Vale na próxima abertura.</summary>
-        public static async Task AtualizarSe(bool jaJa = false)
+        /// <summary>
+        /// O próprio launcher procura versão nova, no máximo a cada 6 horas (ou já, com jaJa). Vale na próxima
+        /// abertura. Devolve a versão baixada, ou null se não havia nada novo.
+        /// </summary>
+        public static async Task<string> AtualizarSe(bool jaJa = false)
         {
-            if (!Rodando) return;
+            if (!Rodando) return null;
             try
             {
                 var marca = Path.Combine(Pasta, "conferido.txt");
-                if (!jaJa && File.Exists(marca) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marca) < TimeSpan.FromHours(6)) return;
+                if (!jaJa && File.Exists(marca) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marca) < TimeSpan.FromHours(6)) return null;
                 using (var prazo = new CancellationTokenSource(TimeSpan.FromMinutes(2)))
                 {
-                    var tag = await GitHub.UltimaVersao(Catalogo.RepoAbridor, prazo.Token).ConfigureAwait(false);
+                    var tag = await GitHub.UltimaVersao(Catalogo.RepoLauncher, prazo.Token).ConfigureAwait(false);
                     File.WriteAllText(marca, "");
-                    if (tag == null || !Version.TryParse(tag.TrimStart('v'), out var nova)) return;
+                    if (tag == null || !Version.TryParse(tag.TrimStart('v'), out var nova)) return null;
                     var eu = Versao;
-                    if (nova <= new Version(eu.Major, eu.Minor, eu.Build)) return;
-                    var pacote = await GitHub.Pacote(Catalogo.RepoAbridor, tag, Catalogo.ArquivoAbridor, prazo.Token).ConfigureAwait(false);
+                    if (nova <= new Version(eu.Major, eu.Minor, eu.Build)) return null;
+                    // Já baixada numa abertura anterior: só falta reabrir
+                    if (VersaoDe(Exe) >= nova) return tag;
+                    var pacote = await GitHub.Pacote(Catalogo.RepoLauncher, tag, Catalogo.ArquivoLauncher, prazo.Token).ConfigureAwait(false);
                     var novo = Exe + ".novo";
                     await GitHub.Baixar(pacote, novo, null, prazo.Token).ConfigureAwait(false);
                     Substituir(() => File.Move(novo, Exe));
+                    return tag;
                 }
             }
-            catch (Exception e) { Registrar("abridor", e); }
+            catch (Exception e) { Registrar("launcher", e); return null; }
         }
 
-        /// <summary>Tira o mchub://, o atalho e os programas baixados. Os dados de cada programa ficam.</summary>
+        /// <summary>Tira o mchub://, os atalhos e os programas baixados. Os dados de cada programa ficam.</summary>
         public static void Remover()
         {
             Registry.CurrentUser.DeleteSubKeyTree(Chave, false);
             try { File.Delete(Atalho); } catch { }
-            var mesa = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            try { Directory.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), PastaSites), true); } catch { }
-            foreach (var p in Catalogo.Programas)
-            {
-                var f = Path.Combine(mesa, p.Nome + ".lnk");
-                try
-                {
-                    if (!File.Exists(f)) continue;
-                    dynamic a = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))).CreateShortcut(f);
-                    if (string.Equals((string)a.TargetPath, Exe, StringComparison.OrdinalIgnoreCase)) File.Delete(f);
-                }
-                catch { }
-            }
+            try { File.Delete(Path.Combine(Programas, "MC Abridor.lnk")); } catch { }
+            foreach (var f in AtalhosPara(Exe)) try { File.Delete(f); } catch { }
+            try { Directory.Delete(Path.Combine(Programas, PastaSites), true); } catch { }
             try { Directory.Delete(Path.Combine(Pasta, "programas"), true); } catch { }
             // O .exe em uso se apaga depois de fechar
             Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + Pasta + "\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });

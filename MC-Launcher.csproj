@@ -7,15 +7,15 @@
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <AssemblyName>MC-Abridor</AssemblyName>
-    <RootNamespace>MCAbridor</RootNamespace>
-    <StartupObject>MCAbridor.Program</StartupObject>
+    <AssemblyName>MC-Launcher</AssemblyName>
+    <RootNamespace>MCLauncher</RootNamespace>
+    <StartupObject>MCLauncher.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>recursos\icone.ico</ApplicationIcon>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Product>MC Abridor</Product>
-    <AssemblyTitle>MC Abridor</AssemblyTitle>
+    <Product>MC Launcher</Product>
+    <AssemblyTitle>MC Launcher</AssemblyTitle>
     <Description>Abre os programas da loja, sempre na última versão</Description>
     <Company>MC Serviços</Company>
     <DebugType>none</DebugType>

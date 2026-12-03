@@ -95,6 +95,13 @@
     </Setter>
   </Style>
 
+  <!-- Atualizar: destacado como "ligado", para não se confundir com o Abrir -->
+  <Style x:Key="BotaoAtualizar" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{DynamicResource LigadoFundo}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Foco}"/>
+    <Setter Property="Foreground" Value="{DynamicResource LigadoTexto}"/>
+  </Style>
+
   <!-- Botão só de texto -->
   <Style x:Key="BotaoTexto" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="Transparent"/>
